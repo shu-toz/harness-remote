@@ -38,7 +38,7 @@ async function cleanupCatalogSession(policy, { sessionID, directory }, scoped, e
  */
 export function resolveAcpProviderIDs(detected = [], primaryID) {
   return [...new Set([
-    ...detected.filter((id) => id !== "opencode"),
+    ...detected,
     primaryID
   ].filter(Boolean))]
 }

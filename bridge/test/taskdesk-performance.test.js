@@ -56,7 +56,7 @@ async function startServer() {
     acp,
     machineRegistry,
     config: {
-      backend: "omp",
+      backend: "pi",
       host: "127.0.0.1",
       port: 0,
       username: "harness",

@@ -1,19 +1,6 @@
-import { createOmpUndoRedoActionStateLoader } from "./omp-extension-action-state.js"
-
 function commandNames(commands) {
   return new Set(commands.map((command) => command.name?.replace(/^\//, "").toLowerCase()).filter(Boolean))
 }
-
-export const OMP_EXTENSION_ACTION_PROVIDERS = [{
-  id: "omp-undo-redo",
-  requiredCommands: ["undo", "redo"],
-  resetOnSessionChange: ["redo"],
-  loadState: createOmpUndoRedoActionStateLoader(),
-  actions: [
-    { id: "undo", command: "undo", enabledByDefault: true },
-    { id: "redo", command: "redo", enabledByDefault: false }
-  ]
-}]
 
 function availableProviders(providers, commands) {
   const names = commandNames(commands)

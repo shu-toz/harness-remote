@@ -5,7 +5,6 @@ import path from "node:path"
 import test from "node:test"
 import { acpProviderEnvironment, createAcpProviderRuntime, resolveAcpProviderIDs, resolveAcpProviderLaunch } from "../src/acp-provider-runtime.js"
 import { defineAcpProvider } from "../src/acp-provider-kit.js"
-import { HARNESS_PROFILES } from "../src/harness-profiles.js"
 
 function provider(overrides = {}) {
   return defineAcpProvider({
@@ -48,10 +47,10 @@ function provider(overrides = {}) {
 
 test("provider runtime membership keeps detected ACP providers and selected primary exactly once", () => {
   assert.deepEqual(
-    resolveAcpProviderIDs(["claude", "codex", "opencode", "codex"], "claude"),
-    ["claude", "codex"]
+    resolveAcpProviderIDs(["pi", "pi"], "pi"),
+    ["pi"]
   )
-  assert.deepEqual(resolveAcpProviderIDs([], "codex"), ["codex"])
+  assert.deepEqual(resolveAcpProviderIDs([], "pi"), ["pi"])
 })
 
 test("provider launch preserves an explicit primary ACP command and delegates managed providers", () => {
@@ -75,17 +74,17 @@ test("provider launch preserves an explicit primary ACP command and delegates ma
 })
 
 test("npx adapters use a per-harness daemon cache while native adapters keep their environment", () => {
-  const configured = provider({ environment: { CODEX_PATH: "/tools/codex" } })
+  const configured = provider({ environment: { EXAMPLE_PATH: "/tools/example-helper" } })
   const config = { stateDirectory: "/state" }
   assert.deepEqual(acpProviderEnvironment(configured, { command: "npx", args: [] }, config), {
-    CODEX_PATH: "/tools/codex",
+    EXAMPLE_PATH: "/tools/example-helper",
     npm_config_cache: path.join("/state", "npm-cache", "example")
   })
   assert.deepEqual(acpProviderEnvironment(configured, { command: "C:\\node\\npx.cmd", args: [] }, config), {
-    CODEX_PATH: "/tools/codex",
+    EXAMPLE_PATH: "/tools/example-helper",
     npm_config_cache: path.join("/state", "npm-cache", "example")
   })
-  assert.equal(acpProviderEnvironment(provider(), { command: "omp", args: ["acp"] }, config), undefined)
+  assert.equal(acpProviderEnvironment(provider(), { command: "pi-acp", args: [] }, config), undefined)
   // An operator can still pin one harness to a specific cache.
   const pinned = provider({ environment: { npm_config_cache: "/custom/cache" } })
   assert.deepEqual(acpProviderEnvironment(pinned, { command: "npx", args: [] }, config), {
@@ -218,15 +217,15 @@ test("npx ACP clients for one harness share a cache but never start an install a
     async preloadState() {}
   }
   const runtime = await createAcpProviderRuntime({
-    provider: provider({ environment: { CODEX_PATH: "/tools/codex" } }),
+    provider: provider({ environment: { EXAMPLE_PATH: "/tools/example-helper" } }),
     launch: { command: "npx", args: ["--yes", "example-acp"] },
     config: { roots: [], stateDirectory: "/state" },
     Client: FakeClient,
     ModelCatalog: FakeCatalog
   })
   assert.equal(clients.length, 2)
-  assert.equal(clients[0].options.environment.CODEX_PATH, "/tools/codex")
-  assert.equal(clients[1].options.environment.CODEX_PATH, "/tools/codex")
+  assert.equal(clients[0].options.environment.EXAMPLE_PATH, "/tools/example-helper")
+  assert.equal(clients[1].options.environment.EXAMPLE_PATH, "/tools/example-helper")
   assert.equal(clients[0].options.environment.npm_config_cache, path.join("/state", "npm-cache", "example"))
   assert.equal(clients[1].options.environment.npm_config_cache, path.join("/state", "npm-cache", "example"))
   assert.equal(runtime.modelCatalog.options.environment.npm_config_cache, path.join("/state", "npm-cache", "example"))
@@ -238,8 +237,6 @@ test("npx ACP clients for one harness share a cache but never start an install a
 })
 
 test("npx cold starts and model discovery honor the provider startup budget", async () => {
-  assert.equal(HARNESS_PROFILES.deepseek.packageStartupTimeoutMs, 240_000)
-  assert.equal(HARNESS_PROFILES.opencode2.packageStartupTimeoutMs, undefined)
   for (const command of ["npx", "C:\\Program Files\\nodejs\\npx.cmd"]) {
     const starts = []
     class FakeClient {
@@ -346,11 +343,11 @@ test("native ACP adapters start without waiting behind an npx install", async ()
   }
   const runtime = await createAcpProviderRuntime({
     provider: provider(),
-    launch: { command: "omp", args: ["acp"] },
+    launch: { command: "pi-acp", args: ["acp"] },
     config: { roots: [], stateDirectory: "/state" },
     Client: FakeClient,
     ModelCatalog: FakeCatalog
   })
   await Promise.all([runtime.agent.start(), runtime.modelCatalog.options.agent.start()])
-  assert.deepEqual(starts, ["omp", "omp"])
+  assert.deepEqual(starts, ["pi-acp", "pi-acp"])
 })

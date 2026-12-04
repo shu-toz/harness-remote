@@ -107,13 +107,13 @@ test("generic ACP capability contract consumes provider-declared Session semanti
   assert.deepEqual(contract.models.variantConfigIDs, ["reasoning"])
 })
 
-test("existing ACP harnesses are exposed through the same provider registry", () => {
+test("the PI harness is exposed through the provider registry", () => {
   const providers = listAcpProviderProfiles()
-  assert.deepEqual(providers.map((provider) => provider.id), ["omp", "pi", "claude", "copilot", "opencode2", "mimo", "codex", "deepseek", "antigravity"])
-  assert.deepEqual(providers.map((provider) => provider.detectCommands), [["omp"], ["pi"], ["claude"], ["copilot"], ["opencode2", "opencode"], ["mimo"], ["codex"], ["dsh", "dsh-acp"], ["agy"]])
+  assert.deepEqual(providers.map((provider) => provider.id), ["pi"])
+  assert.deepEqual(providers.map((provider) => provider.detectCommands), [["pi"]])
   assert.deepEqual(
     providers.slice().sort((left, right) => left.launchPriority - right.launchPriority).map((provider) => provider.id),
-    ["codex", "claude", "omp", "pi", "copilot", "opencode2", "mimo", "deepseek", "antigravity"]
+    ["pi"]
   )
   for (const provider of providers) {
     assert.ok(provider.sessionContract)

@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url"
 import { listAcpProviderProfiles } from "../src/harness-profiles.js"
 import { verifyRealHarnessSessionDiscovery } from "./real-harness-session-discovery.mjs"
 
-// OpenCode Legacy runs over HTTP outside the ACP Provider Kit; every registered ACP provider joins
-// the gate automatically, so a newly shipped harness cannot skip release validation.
-export const SUPPORTED_HARNESSES = ["opencode", ...listAcpProviderProfiles().map((profile) => profile.id)]
+// Every registered ACP provider joins the gate automatically, so a newly shipped harness cannot skip
+// release validation. PI is currently the only registered provider.
+export const SUPPORTED_HARNESSES = listAcpProviderProfiles().map((profile) => profile.id)
 
 const REQUIRED_SOAK_COVERAGE = [
   "sessionCreation",
@@ -36,7 +36,7 @@ function optionValues(args, name) {
 export function parseHarnessList(value = SUPPORTED_HARNESSES.join(",")) {
   const requested = value.split(",").map((entry) => entry.trim().toLowerCase()).filter(Boolean)
   const harnesses = [...new Set(requested)]
-  if (harnesses.length < 2) throw new Error("Real-harness release validation requires at least two harnesses so isolation can be exercised.")
+  if (harnesses.length < 1) throw new Error("Real-harness release validation requires at least one harness.")
   const unsupported = harnesses.filter((harness) => !SUPPORTED_HARNESSES.includes(harness))
   if (unsupported.length) throw new Error(`Unsupported harness(es): ${unsupported.join(", ")}. Supported: ${SUPPORTED_HARNESSES.join(", ")}.`)
   return harnesses
@@ -79,7 +79,7 @@ export function parseModelOverrides(values = [], harnesses = SUPPORTED_HARNESSES
 }
 
 export function buildHarnessPlan(harnesses) {
-  if (!Array.isArray(harnesses) || harnesses.length < 2) throw new Error("At least two harnesses are required.")
+  if (!Array.isArray(harnesses) || harnesses.length < 1) throw new Error("At least one harness is required.")
   return harnesses.map((primary, index) => ({
     primary,
     secondary: harnesses[(index + 1) % harnesses.length]

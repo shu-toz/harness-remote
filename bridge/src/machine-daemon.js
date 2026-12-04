@@ -5,7 +5,6 @@ import { createAgentModelServer } from "./agent-model-server.js"
 import { createCrossMachineHandoffServer } from "./cross-machine-handoff-server.js"
 import { createCrossMachineTargetRuntime } from "./cross-machine-target-runtime.js"
 import { MachineRegistry, trackAgentHostLifecycle } from "./machine-registry.js"
-import { trackManagedHostLifecycle } from "./opencode-host.js"
 import { discoverProjects, insideRoot } from "./project-catalog.js"
 import { createBridgeServer } from "./server.js"
 import { createSessionClaimServer } from "./session-claim-server.js"
@@ -718,4 +717,20 @@ export function createMachineDaemonServer({
   const modelServer = createModelServer({ innerServer: launchServer, config, daemon, taskStore: tasks, projectCatalog: projects })
   const finishServer = createFinishServer({ innerServer: modelServer, config, taskStore: tasks, worktreeManager: worktrees, taskRunController: runs })
   return createWorkThreadServerFactory({ innerServer: finishServer, config, controller: threads })
+}
+
+export function trackManagedHostLifecycle(host, registry, hostID) {
+  const start = host.start.bind(host)
+  host.start = async (...args) => {
+    try {
+      const result = await start(...args)
+      registry.updateHost(hostID, { state: "available", processID: host.processID })
+      return result
+    } catch (error) {
+      registry.updateHost(hostID, { state: "unavailable", processID: undefined })
+      throw error
+    }
+  }
+  host.on("unavailable", () => registry.updateHost(hostID, { state: "unavailable", processID: undefined }))
+  return host
 }

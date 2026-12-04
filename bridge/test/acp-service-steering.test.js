@@ -6,8 +6,8 @@ import { harnessProfile } from "../src/harness-profiles.js"
 
 /**
  * A prompt that arrives while a transcript turn is already streaming follows the harness's
- * `midTurnPrompt` capability: Codex forwards it into the live turn through the adapter's
- * `_session/steering` method, every other harness keeps the long-standing queue. These tests pin
+ * `midTurnPrompt` capability: a harness that declares `steer` forwards it into the live turn through
+ * the adapter's `_session/steering` method, every other harness keeps the long-standing queue. These tests pin
  * both halves of that split and the adapter-outcome handling around `_session/steering`.
  */
 class RecordingSteeringAcp {
@@ -46,7 +46,7 @@ class RecordingSteeringAcp {
       if (this.steer === "reject") throw new Error("steering is not supported here")
       if (this.steer === "promptRequired") {
         // The turn drained before the adapter could inject. The response only becomes meaningful
-        // once the caller has observed the first turn end, mirroring DeepSeek Harness.
+        // once the caller has observed the first turn end.
         await new Promise((resolve) => { this.releasePromptRequired = resolve })
         return { outcome: "promptRequired", reason: "noRunningTurn" }
       }
@@ -168,7 +168,7 @@ test("a steering request that resolves startedNewTurn keeps the session busy unt
   assert.equal(service.status("s1").type, "idle")
 })
 
-test("promptRequired from DeepSeek Harness starts the recorded prompt when the turn already ended", async () => {
+test("promptRequired starts the recorded prompt when the turn already ended", async () => {
   const acp = new RecordingSteeringAcp({ holdPrompt: true, steer: "promptRequired" })
   const service = new AcpService(acp, { midTurnPrompt: "steer" })
   const first = service.prompt("s1", "first")
@@ -189,18 +189,8 @@ test("promptRequired from DeepSeek Harness starts the recorded prompt when the t
   assert.equal(await userMessageCount(service), 2)
 })
 
-test("harness profiles declare the steering harnesses", () => {
-  const steering = Object.entries({
-    omp: harnessProfile("omp"),
-    pi: harnessProfile("pi"),
-    claude: harnessProfile("claude"),
-    copilot: harnessProfile("copilot"),
-    opencode2: harnessProfile("opencode2"),
-    mimo: harnessProfile("mimo"),
-    codex: harnessProfile("codex"),
-    deepseek: harnessProfile("deepseek")
-  }).filter(([, profile]) => profile.capabilities.midTurnPrompt === "steer").map(([id]) => id)
-  assert.deepEqual(steering, ["claude", "codex", "deepseek"])
+test("PI queues mid-turn prompts instead of steering them", () => {
+  assert.equal(harnessProfile("pi").capabilities.midTurnPrompt, "queue")
 })
 
 /** A fake adapter that also streams session/update notifications, for transcript-order checks. */
@@ -400,7 +390,7 @@ test("unqueue withdraws one waiting prompt and leaves the running turn and the r
 })
 
 /**
- * Claude Code resumes on its own when a background command or subagent it was waiting on finishes:
+ * Some agents resume on their own when a background command or subagent they were waiting on finishes:
  * the adapter streams a new turn after the previous session/prompt already resolved, with no
  * session/prompt of its own. The bridge has to adopt that turn rather than drop or orphan it.
  */
@@ -532,7 +522,7 @@ test("an adopted turn stays open while a tool call it opened is still running", 
   await waitForTime(() => service.status("s1").type === "idle", "the adopted turn never settled after its tool ended")
 })
 
-test("Claude replies streamed back to back become separate paragraphs, keyed by the adapter's message id", async () => {
+test("replies streamed back to back become separate paragraphs when the service keys them by message id", async () => {
   const textParts = async (service) => (await service.messages("s1"))
     .filter((message) => message.info.role === "assistant")
     .flatMap((message) => message.parts.filter((part) => part.type === "text").map((part) => part.text))

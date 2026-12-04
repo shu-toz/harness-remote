@@ -11,7 +11,7 @@ class HealthAcp extends EventEmitter {
 async function withServer(machineRegistry, run) {
   const server = createBridgeServer({
     config: {
-      backend: "codex",
+      backend: "pi",
       roots: [process.cwd()],
       corsOrigins: [],
       heartbeatMs: 10_000
@@ -44,6 +44,6 @@ test("single-backend bridge health still reports its backend", async () => {
     const response = await fetch(`${base}/global/health`)
     assert.equal(response.status, 200)
     const health = await response.json()
-    assert.equal(health.backend, "codex")
+    assert.equal(health.backend, "pi")
   })
 })

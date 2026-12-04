@@ -8,7 +8,7 @@ import { AcpClient } from "../src/acp-client.js"
 import { harnessProfile } from "../src/harness-profiles.js"
 
 test("every bundled ACP harness exposes user permission decisions", () => {
-  for (const id of ["omp", "pi", "claude", "copilot", "opencode2", "mimo", "codex", "deepseek", "antigravity"]) {
+  for (const id of ["pi"]) {
     const profile = harnessProfile(id)
     assert.equal(profile.permissionMode, "prompt", id)
     assert.equal(profile.capabilities.permissions, true, id)
@@ -232,8 +232,8 @@ test("can skip authenticate when a provider advertises a non-implemented auth me
 })
 
 test("prefers the profile's auth method over the first advertised one", async () => {
-  // Codex's adapter lists `api-key` first, which demands an API key from the environment;
-  // a `codex login` is what `chat-gpt` reads from disk, so the profile names it explicitly.
+  // An adapter may list a key-based method first, which demands an API key from the environment;
+  // the profile names the login method it actually uses, so that choice wins when it is advertised.
   let authenticatedMethod
   const preferred = new AcpClient({
     preferredAuthMethod: "chat-gpt",
@@ -278,8 +278,8 @@ test("forwards ACP notifications and request errors", async () => {
 })
 
 test("keeps the detail an adapter hides behind a generic error message", async () => {
-  // Codex answers a refused load with a bare "Internal error" and puts the reason in data.details,
-  // so the app showed nothing a user could act on for the commonest failure this backend has.
+  // An adapter can answer a refused load with a bare "Internal error" and put the reason in data.details,
+  // so the app must surface that detail rather than a generic message a user cannot act on.
   const client = new AcpClient({
     spawnProcess: fakeSpawn((child, request) => {
       respondToHandshake(child, request)
@@ -581,25 +581,6 @@ test("malformed adapter messages and throwing listeners are reported instead of 
     assert.equal(protocolErrors.length, 4)
     assert.deepEqual(protocolErrors.slice(0, 3), Array(3).fill("ACP adapter emitted a non-object JSON-RPC message"))
     assert.match(protocolErrors[3], /^ACP adapter message handling failed: .*map/)
-  } finally { await client.close() }
-})
-
-
-test("Codex discovers native sessions without triggering interactive authentication", async () => {
-  const profile = harnessProfile("codex")
-  const sent = []
-  const client = new AcpClient({
-    authenticate: profile.authenticate,
-    preferredAuthMethod: profile.authMethod,
-    spawnProcess: fakeSpawn((child, request) => {
-      sent.push(request.method)
-      respondToHandshake(child, request, [{ id: "api-key" }, { id: "chat-gpt" }])
-      if (request.method === "session/list") child.respond({ jsonrpc: "2.0", id: request.id, result: { sessions: [{ sessionId: "desktop-session" }] } })
-    })
-  })
-  try {
-    assert.deepEqual(await client.listSessions(), [{ sessionId: "desktop-session" }])
-    assert.equal(sent.includes("authenticate"), false)
   } finally { await client.close() }
 })
 

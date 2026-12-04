@@ -30,7 +30,7 @@ function close(server) {
 }
 
 const config = {
-  backend: "omp",
+  backend: "pi",
   username: "",
   password: "",
   corsOrigins: [],

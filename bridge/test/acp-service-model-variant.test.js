@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { AcpService } from "../src/acp-service.js"
-import { harnessProfile } from "../src/harness-profiles.js"
 
 /**
  * A harness legitimately resets dependent controls when the model changes, so the variant must be
@@ -63,28 +62,6 @@ test("a journal-less ACP session restores its native model and variant on transc
   assert.equal(acp.calls.some(([method]) => method === "session/resume"), false)
 })
 
-test("OpenCode 2 omits only its declared native default variant while preserving selected effort", async () => {
-  const profile = harnessProfile("opencode2")
-  const options = {
-    modelVariantConfigIDs: profile.modelVariantConfigIDs,
-    modelVariantDefaultValues: profile.modelVariantDefaultValues
-  }
-  const defaultAcp = new RecordingAcp({ models: ["opencode/longcat-2.5-preview-free"], variantConfigID: "effort", currentVariant: "default" })
-  const defaultService = new AcpService(defaultAcp, options)
-  assert.deepEqual((await defaultService.messagePage("s1")).model, {
-    providerID: "opencode",
-    modelID: "longcat-2.5-preview-free"
-  })
-
-  const highAcp = new RecordingAcp({ models: ["opencode/longcat-2.5-preview-free"], variantConfigID: "effort", currentVariant: "high" })
-  const highService = new AcpService(highAcp, options)
-  assert.deepEqual((await highService.messagePage("s1")).model, {
-    providerID: "opencode",
-    modelID: "longcat-2.5-preview-free",
-    variant: "high"
-  })
-})
-
 test("an undeclared native default remains a literal selection for other harnesses", async () => {
   const acp = new RecordingAcp({ models: ["openai/a"], variantConfigID: "reasoning", currentVariant: "default" })
   const service = new AcpService(acp, { modelVariantConfigIDs: ["reasoning"] })
@@ -95,59 +72,15 @@ test("an undeclared native default remains a literal selection for other harness
   })
 })
 
-test("MiMo inline variants use one exact native model value and survive transcript reads", async () => {
-  const acp = new RecordingAcp({ models: ["xiaomi/mimo-v2.6-flash", "xiaomi/mimo-v2.6-flash/high"] })
-  const service = new AcpService(acp, { inlineModelVariantValues: ["high"] })
-  await service.setModel("s1", "xiaomi/mimo-v2.6-flash", { configId: "model", value: "high" })
-  assert.deepEqual(configCalls(acp), ["model=xiaomi/mimo-v2.6-flash/high"])
-  assert.deepEqual((await service.messagePage("s1")).model, { providerID: "xiaomi", modelID: "mimo-v2.6-flash", variant: "high" })
-  await service.setModel("s1", "xiaomi/mimo-v2.6-flash", { configId: "model", value: "xiaomi/mimo-v2.6-flash/high" })
-  assert.equal(configCalls(acp).length, 1)
-})
-
-test("retired MiMo models and unadvertised inline variants never reach model switching", async () => {
-  const acp = new RecordingAcp({ models: ["xiaomi/mimo-v2.6-flash", "mimo/mimo-auto", "mimo/mimo-auto/high"] })
-  const service = new AcpService(acp, { excludedModelValuePrefixes: ["mimo/mimo-auto"], inlineModelVariantValues: ["high"] })
-  assert.deepEqual((await service.models("s1")).map((option) => option.value), ["xiaomi/mimo-v2.6-flash"])
-  await assert.rejects(service.setModel("s1", "mimo/mimo-auto"), /unavailable/)
-  await assert.rejects(service.setModel("s1", "xiaomi/mimo-v2.6-flash", { configId: "model", value: "high" }), /variant is not available/)
-  assert.deepEqual(configCalls(acp), [])
-})
-
-test("DeepSeek Harness `::` model values round-trip through reads and model switching", async () => {
-  const acp = new RecordingAcp({
-    models: ["deepseek-official::deepseek-flash", "deepseek-official::deepseek-v4-pro"],
-    variantConfigID: "effort",
-    currentVariant: "high",
-    variantValues: ["off", "low", "high", "max"]
-  })
-  const service = new AcpService(acp, { modelProviderID: "deepseek", modelVariantConfigIDs: ["effort"] })
-  assert.deepEqual((await service.messagePage("s1")).model, {
-    providerID: "deepseek-official",
-    modelID: "deepseek-flash",
-    variant: "high"
-  })
-  assert.deepEqual((await service.models("s1")).map((model) => model.value), [
-    "deepseek-official::deepseek-flash",
-    "deepseek-official::deepseek-v4-pro"
-  ])
-  // Selecting an already-current model only applies the requested effort.
-  await service.setModel("s1", "deepseek-official/deepseek-flash", { configId: "effort", value: "low" })
-  assert.deepEqual(configCalls(acp), ["effort=low"])
-  // A different model is resolved back to the native `::` wire value.
-  await service.setModel("s1", "deepseek-official/deepseek-v4-pro", { configId: "effort", value: "max" })
-  assert.deepEqual(configCalls(acp), ["effort=low", "model=deepseek-official::deepseek-v4-pro", "effort=max"])
-})
-
 test("legacy ACP model state is switched with session/set_model", async () => {
   const acp = new RecordingAcp()
   const original = acp.request.bind(acp)
   acp.request = async (method, params) => method === "session/load"
     ? { models: { currentModelId: "one", availableModels: [{ modelId: "one" }, { modelId: "two" }] } }
     : original(method, params)
-  const service = new AcpService(acp, { modelProviderID: "copilot" })
-  assert.deepEqual((await service.messagePage("s1")).model, { providerID: "copilot", modelID: "one" })
-  await service.setModel("s1", "copilot/two")
+  const service = new AcpService(acp, { modelProviderID: "pi" })
+  assert.deepEqual((await service.messagePage("s1")).model, { providerID: "pi", modelID: "one" })
+  await service.setModel("s1", "pi/two")
   assert.ok(acp.calls.some(([method]) => method === "session/set_model"))
   assert.deepEqual(configCalls(acp), [])
 })
@@ -183,13 +116,6 @@ test("setModel with no variant leaves other config options untouched", async () 
   const service = new AcpService(acp, {})
   await service.setModel("s1", "openai/b")
   assert.deepEqual(configCalls(acp), ["model=openai/b"])
-})
-
-test("setModel translates the stable bare Claude id to the current adapter's decorated option", async () => {
-  const acp = new RecordingAcp({ models: ["default", "claude-fable-5-1[1m]"], currentModel: "default" })
-  const service = new AcpService(acp, {})
-  await service.setModel("s1", "claude/claude-fable-5-1")
-  assert.deepEqual(configCalls(acp), ["model=claude-fable-5-1[1m]"])
 })
 
 test("a prompt queued behind a running turn defers both model and variant to dequeue", async () => {

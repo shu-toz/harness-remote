@@ -25,11 +25,11 @@ test("daemon npm bin wrapper actually executes daemon-cli", () => {
     encoding: "utf8",
     env: {
       ...process.env,
-      HARNESS_REMOTE_BACKEND: "codex"
+      HARNESS_REMOTE_BACKEND: "pi"
     }
   })
 
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout, /Multi-host daemon options:/)
-  assert.match(result.stdout, /--opencode-port/)
+  assert.match(result.stdout, /Usage: harness-remote-bridge/)
+  assert.match(result.stdout, /--backend <name>\s+ACP backend: pi/)
 })

@@ -25,13 +25,11 @@ class NamingAcp extends EventEmitter {
   }
 }
 
-for (const backend of ["claude", "codex"]) {
-  test(`${backend}: a Session keeps the harness's name once opened`, async () => {
-    const acp = new NamingAcp()
-    const service = new AcpService(acp, { preferListedTitles: harnessProfile(backend).preferListedTitles })
-    assert.equal((await service.listSessions())[0].title, "Fix the release workflow")
+test("pi: a Session keeps the harness's name once opened", async () => {
+  const acp = new NamingAcp()
+  const service = new AcpService(acp, { preferListedTitles: harnessProfile("pi").preferListedTitles })
+  assert.equal((await service.listSessions())[0].title, "Fix the release workflow")
 
-    await service.messagePage("c1", { refresh: true })
-    assert.equal((await service.listSessions())[0].title, "Fix the release workflow", "opening it does not rename it after its first prompt")
-  })
-}
+  await service.messagePage("c1", { refresh: true })
+  assert.equal((await service.listSessions())[0].title, "Fix the release workflow", "opening it does not rename it after its first prompt")
+})

@@ -8,7 +8,7 @@ class IdleAcp extends EventEmitter {}
 
 function baseConfig() {
   return {
-    backend: "omp",
+    backend: "pi",
     host: "127.0.0.1",
     port: 0,
     username: "",
@@ -20,10 +20,9 @@ function baseConfig() {
   }
 }
 
-test("serves a machine-scoped heterogeneous agent registry", async (t) => {
+test("serves a machine-scoped agent registry", async (t) => {
   const registry = new MachineRegistry({ id: "machine_test", name: "workstation" })
-  registry.registerHost({ id: "omp", label: "Oh My Pi", backend: "omp", transport: "acp" })
-  registry.registerHost({ id: "opencode", label: "OpenCode", backend: "opencode", transport: "http", state: "available" })
+  registry.registerHost({ id: "pi", label: "PI", backend: "pi", transport: "acp" })
 
   const server = createBridgeServer({
     config: baseConfig(),
@@ -47,7 +46,7 @@ test("serves a machine-scoped heterogeneous agent registry", async (t) => {
 
 test("machine endpoint remains protected by bridge authentication", async (t) => {
   const registry = new MachineRegistry({ id: "machine_test", name: "workstation" })
-  registry.registerHost({ id: "omp" })
+  registry.registerHost({ id: "pi" })
   const config = { ...baseConfig(), username: "harness", password: "secret" }
   const server = createBridgeServer({ config, acp: new IdleAcp(), machineRegistry: registry, serviceOptions: {} })
 

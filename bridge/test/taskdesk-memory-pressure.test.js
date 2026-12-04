@@ -67,7 +67,7 @@ test("TaskDesk session indexing stays metadata-only under historical snapshot pr
   const machineRegistry = { snapshot: () => ({ machine: { id: "test", name: "test" }, agents: [] }) }
   const server = createBridgeServer({
     config: {
-      backend: "omp",
+      backend: "pi",
       host: "127.0.0.1",
       port: 0,
       username: "",
