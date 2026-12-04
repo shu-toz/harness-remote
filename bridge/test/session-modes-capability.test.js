@@ -35,7 +35,6 @@ function close(server) {
 
 test("PI declares no session modes", () => {
   assert.equal(harnessProfile("pi").capabilities.sessionModes, false)
-  assert.equal(harnessProfile("claude").capabilities.sessionModes, true)
 })
 
 test("a harness without session modes answers the mode picker without reopening the Session", async () => {

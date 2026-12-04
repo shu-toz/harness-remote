@@ -4,11 +4,7 @@
   "type": "module",
   "bin": {
     "harness-remote": "bridge/src/launcher.js",
-    "harness-remote-daemon": "bridge/src/daemon-bin.js",
-    "harness-remote-copilot-smoke": "bridge/scripts/copilot-real-smoke.mjs",
-    "harness-remote-opencode2-smoke": "bridge/scripts/opencode2-real-smoke.mjs",
-    "harness-remote-mimo-smoke": "bridge/scripts/mimo-real-smoke.mjs",
-    "harness-remote-deepseek-smoke": "bridge/scripts/deepseek-real-smoke.mjs"
+    "harness-remote-daemon": "bridge/src/daemon-bin.js"
   },
   "scripts": {
     "start": "node bridge/src/launcher.js",
@@ -22,41 +18,29 @@
   "dependencies": {
     "qrcode-terminal": "0.12.0"
   },
-  "description": "Local-first control plane for native AI coding-agent sessions across Codex CLI, Claude Code, OpenCode, Oh My Pi and PI.",
+  "description": "PI-only Harness Remote bridge: a local-first machine daemon that pairs a phone with native PI coding-agent sessions. Fork of giuliastro/harness-remote.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/giuliastro/harness-remote.git"
+    "url": "git+https://github.com/shu-toz/harness-remote.git"
   },
-  "homepage": "https://github.com/giuliastro/harness-remote",
+  "homepage": "https://github.com/shu-toz/harness-remote",
   "keywords": [
-    "ai-agents",
-    "coding-agent",
-    "coding-agents",
-    "agent-harness",
-    "native-sessions",
-    "remote-development",
-    "local-first",
-    "codex",
-    "claude-code",
-    "opencode",
-    "oh-my-pi",
     "pi",
     "acp",
-    "android"
+    "coding-agent",
+    "remote",
+    "local-first",
+    "native-sessions"
   ],
   "files": [
     "bridge/src",
-    "bridge/scripts/copilot-real-smoke.mjs",
     "README.md",
     "LICENSE",
     "REFERENCE.md",
     "docs/QUICK_START.md",
     "bridge/scripts/acp-provider-real-smoke-lib.mjs",
-    "bridge/scripts/opencode2-real-smoke.mjs",
-    "bridge/scripts/mimo-real-smoke.mjs",
-    "docs/PLUGINS.md",
-    "bridge/scripts/deepseek-real-smoke.mjs"
+    "docs/PLUGINS.md"
   ],
   "publishConfig": {
     "access": "public"

@@ -265,7 +265,7 @@ export class ProjectScopedAcpClient extends EventEmitter {
           // Completed RPCs keep their lease through the caller's current microtask chain, so the
           // service can adopt the native handle before an eviction invalidates it.
           if (!idle) { await new Promise((resolve) => setImmediate(resolve)); idle = oldestIdle() }
-          if (!idle) throw new Error(`MiMo is busy in ${this.#maxClients} projects. Stop or finish one before opening another project.`)
+          if (!idle) throw new Error(`The harness is busy in ${this.#maxClients} projects. Stop or finish one before opening another project.`)
           this.#clients.delete(idle[0])
           await this.#stopEntry(...idle)
         }

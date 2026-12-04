@@ -5,15 +5,11 @@ import net from "node:net"
 import { networkInterfaces } from "node:os"
 import path from "node:path"
 import { ensureRuntimeExecutablePath } from "./executable-path.js"
-import { findExecutable, findCodexExecutable } from "./executable-discovery.js"
+import { findExecutable } from "./executable-discovery.js"
 import { listAcpProviderProfiles } from "./harness-profiles.js"
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
-import { ManagedOpenCodeHost } from "./opencode-host.js"
-import { discoverOpenCodeExecutables, resolveOpenCodeCommand } from "./opencode-discovery.js"
 import { allowNodeThroughWindowsFirewall } from "./windows-firewall-rule.js"
-
-const OPENCODE_BACKEND = { id: "opencode", detectCommands: ["opencode"] }
 
 function acpProviderProfiles() {
   return listAcpProviderProfiles()
@@ -27,7 +23,7 @@ function acpBackendPreference() {
 }
 
 function supportedBackendIDs() {
-  return [...acpProviderProfiles().map((provider) => provider.id), OPENCODE_BACKEND.id]
+  return acpProviderProfiles().map((provider) => provider.id)
 }
 
 function supportedBackendText() {
@@ -48,14 +44,9 @@ function hasOption(args, name) {
 export { findExecutable }
 
 export function detectBackends(options = {}) {
-  const openCode = discoverOpenCodeExecutables(options)
-  const providers = [...acpProviderProfiles(), OPENCODE_BACKEND]
-  return providers
-    .filter((provider) => provider.id === "opencode" || provider.executableGeneration
-      ? openCode.some((candidate) => candidate.generation === (provider.executableGeneration ?? 1))
-      : provider.id === "codex" ? Boolean(findCodexExecutable(options))
-      : (provider.detectExecutable?.(options) ?? provider.detectCommands.some((command) => findExecutable(command, options)))
-        || (provider.allowPackageFallback && Boolean(findExecutable("npx", options))))
+  return acpProviderProfiles()
+    .filter((provider) => (provider.detectExecutable?.(options) ?? provider.detectCommands.some((command) => findExecutable(command, options)))
+      || (provider.allowPackageFallback && Boolean(findExecutable("npx", options))))
     .map((provider) => provider.id)
 }
 
@@ -69,11 +60,14 @@ export function resolveBackend(args, detected = detectBackends()) {
   throw new Error(`No supported agent CLI was found on PATH. Install/select one of: ${supportedBackendText()}, then re-run with --backend if needed.`)
 }
 
-/** Choose the startup shape; only OpenCode needs a bounded --version probe to select transport. */
+/** Choose the startup shape: the machine daemon unless --single asks for the bare bridge. */
 export function resolveLaunchPlan(args, detected = detectBackends()) {
   const explicit = optionValue(args, "--backend")
   const forceSingle = hasOption(args, "--single")
 
+  if (explicit && !supportedBackendIDs().includes(explicit)) {
+    throw new Error(`Unsupported backend '${explicit}'. This build serves: ${supportedBackendText()}.`)
+  }
   if (detected.length === 0) {
     if (explicit) return { mode: "single", backend: explicit, detected }
     throw new Error(`No supported agent CLI was found on PATH. Install/select one of: ${supportedBackendText()}, then re-run with --backend if needed.`)
@@ -87,9 +81,8 @@ export function resolveLaunchPlan(args, detected = detectBackends()) {
     return { mode: "single", backend, detected }
   }
 
-  if (detected.length === 1) return { mode: "single", backend: explicit ?? detected[0], detected }
-
-  if (explicit === "opencode") return { mode: "single", backend: explicit, detected }
+  // PI-only fork: the machine daemon is the only composition that serves phone pairing and the
+  // /v1 machine API a mobile client talks to, so a lone PI still starts it. --single opts out.
   const acpBackends = acpBackendPreference()
   if (explicit && !acpBackends.includes(explicit)) {
     throw new Error(`Unsupported ACP backend '${explicit}' for machine-daemon startup.`)
@@ -97,12 +90,7 @@ export function resolveLaunchPlan(args, detected = detectBackends()) {
 
   const primary = explicit ?? acpBackends.find((backend) => detected.includes(backend))
   if (!primary) return { mode: "single", backend: detected[0], detected }
-  return {
-    mode: "daemon",
-    backend: primary,
-    detected,
-    openCode: detected.includes("opencode")
-  }
+  return { mode: "daemon", backend: primary, detected }
 }
 
 export function generateCredentials() {
@@ -139,13 +127,8 @@ export function buildBridgeArgs(args, { backend, host, port }) {
   return result
 }
 
-export function buildDaemonArgs(args, { backend, host, port, openCode, openCodePort }) {
-  const result = buildBridgeArgs(args, { backend, host, port })
-  if (openCode && openCodePort && !hasOption(result, "--opencode-port")) {
-    result.push("--opencode-port", String(openCodePort))
-  }
-  if (!openCode && !hasOption(result, "--no-opencode")) result.push("--no-opencode")
-  return result
+export function buildDaemonArgs(args, { backend, host, port }) {
+  return buildBridgeArgs(args, { backend, host, port })
 }
 
 export function bridgeEnvironment(environment, username, password) {
@@ -231,39 +214,17 @@ export function formatStartupSummary({ plan, addresses, port, username, password
 
   if (plan.mode === "daemon") {
     lines.push("", "Harnesses")
-    for (const agent of plan.detected) lines.push(`  • ${agent}${agent === "opencode" ? " (OpenCode Legacy)" : agent === "opencode2" ? " (OpenCode 2 ACP)" : ""}`)
+    for (const agent of plan.detected) lines.push(`  • ${agent}`)
   } else {
-    lines.push("", `Harness  ${plan.backend}${plan.backend === "opencode" ? " (OpenCode Legacy)" : plan.backend === "opencode2" ? " (OpenCode 2 ACP)" : ""}`)
+    lines.push("", `Harness  ${plan.backend}`)
   }
 
-  lines.push("", "Manual setup: Harness Remote → Machines → Add machine, then use the connection details above.")
+  lines.push("", "Manual setup: point your client at the address above with these credentials (see docs/API.md).")
   return `${lines.join("\n")}\n`
 }
 
 export function launcherUsage() {
-  return `Usage: harness-remote [options]\n\nQuick start options:\n  --backend <name>       Select one of: ${supportedBackendText()} (on multi-agent machines, selects the daemon primary)\n  --single               Force the legacy single-backend path instead of the machine daemon\n  --host <host>          Bind host (quick-start default: 0.0.0.0)\n  --port <port>          Preferred port (OpenCode single-host default: 4096; daemon/ACP default: 4097)\n  --username <username>  Override generated Basic Auth username\n  --password <password>  Override generated Basic Auth password\n  --cors <origin>        Allow a browser client from this exact origin; repeatable\n  --verbose              Forward all harness diagnostics, not only errors\n  --allow-firewall       Windows only: allow phones through Windows Firewall (asks for administrator permission)\n  --help                 Show this help\n\nWith one detected agent, Harness starts the existing single-backend path. With multiple detected agents and at least one ACP backend, it starts the machine daemon automatically and exposes every detected ACP harness through the machine endpoint; OpenCode is included when installed and receives a free loopback port automatically.`
-}
-
-export async function startManagedOpenCode({ host, port, username, password, command = "opencode", Host = ManagedOpenCodeHost } = {}) {
-  const managed = new Host({ command, host, port, username, password })
-  await managed.start()
-  return managed
-}
-
-export function createManagedShutdown(managed, processObject = process) {
-  let signalCount = 0
-  let exitCode = 0
-  return (signal) => {
-    signalCount += 1
-    if (signalCount === 1) {
-      exitCode = signal === "SIGINT" ? 130 : 143
-      processObject.exitCode = exitCode
-      managed.stop("SIGTERM")
-      return
-    }
-    managed.stop("SIGKILL")
-    processObject.exit(exitCode || 1)
-  }
+  return `Usage: harness-remote [options]\n\nQuick start options:\n  --backend <name>       Select one of: ${supportedBackendText()} (on multi-agent machines, selects the daemon primary)\n  --single               Force the legacy single-backend path instead of the machine daemon\n  --host <host>          Bind host (quick-start default: 0.0.0.0)\n  --port <port>          Preferred port (default: 4097)\n  --username <username>  Override generated Basic Auth username\n  --password <password>  Override generated Basic Auth password\n  --cors <origin>        Allow a browser client from this exact origin; repeatable\n  --verbose              Forward all harness diagnostics, not only errors\n  --allow-firewall       Windows only: allow phones through Windows Firewall (asks for administrator permission)\n  --help                 Show this help\n\nThis fork serves PI only. It starts the machine daemon, which prints a pairing QR and serves the /v1 machine API.`
 }
 
 function spawnNodeEntrypoint(entrypoint, args, username, password) {
@@ -295,7 +256,7 @@ async function main() {
   const plan = resolveLaunchPlan(args)
   const backend = plan.backend
   const host = optionValue(args, "--host") ?? "0.0.0.0"
-  const defaultPort = plan.mode === "daemon" ? 4097 : backend === "opencode" ? 4096 : 4097
+  const defaultPort = 4097
   const requestedPort = Number(optionValue(args, "--port") ?? defaultPort)
   if (!Number.isInteger(requestedPort) || requestedPort < 1 || requestedPort > 65_535) {
     throw new Error("--port must be an integer between 1 and 65535")
@@ -309,22 +270,6 @@ async function main() {
     port = requestedPort
   } else {
     port = await findAvailablePort(requestedPort, host)
-  }
-
-  let openCodePort
-  if (plan.mode === "daemon" && plan.openCode) {
-    const explicitOpenCodePort = optionValue(args, "--opencode-port")
-    if (explicitOpenCodePort) {
-      openCodePort = Number(explicitOpenCodePort)
-      if (!Number.isInteger(openCodePort) || openCodePort < 1 || openCodePort > 65_535) {
-        throw new Error("--opencode-port must be an integer between 1 and 65535")
-      }
-      if (openCodePort === port || !(await canListen(openCodePort, "127.0.0.1"))) {
-        throw new Error(`OpenCode port ${openCodePort} is not available. Choose another --opencode-port or omit it for automatic selection.`)
-      }
-    } else {
-      openCodePort = await findAvailablePort(4096, "127.0.0.1", 20, [port])
-    }
   }
 
   let username = optionValue(args, "--username")
@@ -343,34 +288,9 @@ async function main() {
   process.stdout.write(formatStartupSummary({ plan, addresses, port, username, password }))
 
   if (plan.mode === "daemon") {
-    const daemonArgs = buildDaemonArgs(args, { backend, host, port, openCode: plan.openCode, openCodePort })
+    const daemonArgs = buildDaemonArgs(args, { backend, host, port })
     const daemonPath = fileURLToPath(new URL("./daemon-cli.js", import.meta.url))
     spawnNodeEntrypoint(daemonPath, daemonArgs, username, password)
-    return
-  }
-
-  if (backend === "opencode") {
-    process.stdout.write("\nStarting OpenCode Legacy...\n")
-    const command = optionValue(args, "--opencode-command") ?? process.env.HARNESS_REMOTE_OPENCODE_COMMAND
-      ?? resolveOpenCodeCommand(1)
-    if (!command) throw new Error("OpenCode Legacy v1 was not found. Select --backend opencode2 for OpenCode 2 ACP, or provide --opencode-command <v1 executable>.")
-    const managed = await startManagedOpenCode({ host, port, username, password, command })
-    process.stdout.write("Harness Remote is ready. Keep this terminal open while you use it.\n")
-
-    let shuttingDown = false
-    const shutdown = createManagedShutdown(managed)
-    const handleSignal = (signal) => {
-      shuttingDown = true
-      shutdown(signal)
-    }
-    managed.on("unavailable", (error) => {
-      if (!shuttingDown) {
-        process.stderr.write(`${error.message}\n`)
-        process.exitCode = 1
-      }
-    })
-    process.on("SIGINT", () => handleSignal("SIGINT"))
-    process.on("SIGTERM", () => handleSignal("SIGTERM"))
     return
   }
 

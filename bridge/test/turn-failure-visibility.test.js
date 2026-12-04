@@ -5,7 +5,6 @@ import { mkdtemp, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { AcpService } from "../src/acp-service.js"
-import { createOmpHistoryLoader } from "../src/omp-session-history.js"
 import { createPiHistoryLoader } from "../src/pi-session-history.js"
 
 const SESSION = "01a01000-0000-7000-8000-000000000000"
@@ -27,15 +26,6 @@ const failedTurn = [
     message: { role: "assistant", content: [], stopReason: "error", errorMessage: "429 Rate limit exceeded" }
   }
 ]
-
-test("an OMP turn that failed stays in the transcript with the provider's reason", async () => {
-  const root = await journal("omp", "_", failedTurn)
-  const messages = await createOmpHistoryLoader(root)(SESSION, { activeSessionLeaf: "m2" })
-  assert.deepEqual(messages.map((message) => message.info.role), ["user", "assistant"])
-  assert.deepEqual(messages[1].parts, [])
-  assert.equal(messages[1].info.error?.message, "429 Rate limit exceeded")
-  assert.equal(messages[0].info.error, undefined)
-})
 
 test("a PI turn that failed stays in the transcript with the provider's reason", async () => {
   const root = await journal("pi", "_", failedTurn)

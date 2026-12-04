@@ -22,7 +22,7 @@ test("launcher reports an occupied explicit port without appending Usage", async
 
   const result = spawnSync(process.execPath, [
     fileURLToPath(new URL("../src/launcher.js", import.meta.url)),
-    "--backend", "codex",
+    "--backend", "pi",
     "--host", "0.0.0.0",
     "--port", String(port)
   ], { encoding: "utf8" })

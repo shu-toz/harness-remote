@@ -68,7 +68,7 @@ function close(server) {
 }
 
 const config = {
-  backend: "omp",
+  backend: "pi",
   username: "",
   password: "",
   corsOrigins: [],
@@ -186,7 +186,7 @@ test("legacy deleted snapshot is migrated into the persistent Session-first dele
 test("bridge-local ACP rename persists in the native page across restart without promoting the session to page one", async () => {
   const stateDirectory = await mkdtemp(path.join(tmpdir(), "harness-remote-title-"))
   const serviceOptions = { snapshotDirectory: path.join(stateDirectory, "acp") }
-  const acpConfig = { ...config, backend: "mimo" }
+  const acpConfig = { ...config, backend: "pi" }
   const firstServer = createBridgeServer({ config: acpConfig, acp: new PagedFakeAcp(), serviceOptions })
   const firstBase = await listen(firstServer)
 

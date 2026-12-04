@@ -218,7 +218,7 @@ function providersResponse(models, fallbackProviderID, providerLabels = {}) {
 }
 
 export function createBridgeServer({ config, acp, serviceOptions, machineRegistry, liveStatusProbe }) {
-  const backend = config.backend ?? "omp"
+  const backend = config.backend ?? "pi"
   const profile = harnessProfile(backend)
   // Evidence of turns this bridge is not driving (Codex thread history, Claude process registry).
   // `null` disables it; tests inject their own probe.

@@ -852,7 +852,7 @@ test("serves health and OpenCode-compatible sessions with authentication", async
   const bridge = await startServer()
   try {
     const health = await fetch(`${bridge.baseURL}/global/health`, { headers: authHeaders() })
-    assert.deepEqual(await health.json(), { healthy: true, backend: "omp", version: "17.0.7" })
+    assert.deepEqual(await health.json(), { healthy: true, backend: "pi", version: "17.0.7" })
     const sessions = await fetch(`${bridge.baseURL}/session`, { headers: authHeaders() })
     const body = await sessions.json()
     assert.equal(body.length, 1)
@@ -874,29 +874,15 @@ test("reports the configured ACP backend", async () => {
 })
 
 test("reports capabilities from the selected harness profile", async () => {
-  const omp = await startServer({ backend: "omp" })
   const pi = await startServer({ backend: "pi" })
-  const codex = await startServer({ backend: "codex" })
   try {
-    const ompCapabilities = await readJSON(omp.baseURL, "/v1/capabilities")
     const piCapabilities = await readJSON(pi.baseURL, "/v1/capabilities")
-    const codexCapabilities = await readJSON(codex.baseURL, "/v1/capabilities")
-    assert.equal(ompCapabilities.models, true)
-    assert.equal(ompCapabilities.todos, true)
-    assert.equal(ompCapabilities.commands, true)
-    assert.equal(ompCapabilities.actions, true)
     assert.equal(piCapabilities.models, true)
     assert.equal(piCapabilities.todos, false)
     assert.equal(piCapabilities.commands, true)
     assert.equal(piCapabilities.actions, false)
-    // Codex mirrors Claude's flat model ids and OMP's slash-command catalog, so the app must
-    // trust the canonical OMP-style values the bridge exposes.
-    assert.equal(codexCapabilities.models, true)
-    assert.equal(codexCapabilities.todos, true)
-    assert.equal(codexCapabilities.commands, true)
-    assert.equal(codexCapabilities.actions, false)
   } finally {
-    await Promise.all([omp.close(), pi.close(), codex.close()])
+    await pi.close()
   }
 })
 
@@ -1134,16 +1120,13 @@ test("falls back to ACP replay when a paged journal cannot locate the Session", 
 test("renames and hides ACP sessions through OpenCode-compatible endpoints", async () => {
   const bridge = await startServer()
   try {
-    // Naming a Session is a command sent into it, so the rename opens it first. This adapter holds
-    // its first open until it is released, exactly as a slow harness would.
-    const renaming = fetch(`${bridge.baseURL}/session/session-1`, {
+    // PI journals own their titles and have no native rename command, so the rename is recorded
+    // locally without opening the Session on ACP.
+    const renamed = await fetch(`${bridge.baseURL}/session/session-1`, {
       method: "PATCH",
       headers: jsonHeaders(),
       body: JSON.stringify({ title: "Renamed from mobile" })
     })
-    await bridge.acp.loadStarted
-    bridge.acp.releaseLoad()
-    const renamed = await renaming
     assert.equal(renamed.status, 200)
     assert.equal((await renamed.json()).title, "Renamed from mobile")
     assert.equal((await readJSON(bridge.baseURL, "/session"))[0].title, "Renamed from mobile")
@@ -2135,100 +2118,6 @@ class FlatModelAcp extends EventEmitter {
   notify() {}
 }
 
-test("offers models a harness names without a provider prefix, and sets them back verbatim", async () => {
-  const acp = new FlatModelAcp()
-  const bridge = await startServer({ acp, backend: "claude" })
-  try {
-    const listed = await fetch(`${bridge.baseURL}/config/providers?sessionID=session-1`, { headers: authHeaders() })
-    const body = await listed.json()
-    assert.equal(body.providers.length, 1, "bare ids must not be discarded")
-    const provider = body.providers[0]
-    assert.equal(provider.id, "claude", "a bare id is presented under the backend's own name")
-    assert.equal(provider.name, "claude")
-    assert.deepEqual(Object.keys(provider.models).sort(), ["claude-fable-5-1", "default", "opus[1m]", "sonnet"])
-    assert.equal(provider.models.sonnet.name, "Sonnet")
-    // The harness puts the model version in the description; dropping it left the picker showing
-    // "Sonnet" with no way to tell which Sonnet.
-    assert.equal(provider.models["opus[1m]"].description, "Opus 5 with 1M context")
-    assert.equal(provider.models["claude-fable-5-1"].name, "Fable")
-    assert.equal(provider.models.sonnet.description, "Sonnet 5 · Efficient for routine tasks")
-    assert.equal(body.default[provider.id], "default", "the current model is reported as the default")
-
-    // The app sends back the pair it was given; the agent must receive the original ACP value.
-    const prompted = await fetch(`${bridge.baseURL}/session/session-1/prompt_async`, {
-      method: "POST",
-      headers: jsonHeaders(),
-      body: JSON.stringify({ parts: [{ type: "text", text: "hello" }], model: { providerID: provider.id, modelID: "opus[1m]" } })
-    })
-    assert.equal(prompted.status, 200)
-    await new Promise((resolve) => setImmediate(resolve))
-    assert.deepEqual(acp.models, ["opus[1m]"], "a bare id must not be re-joined into provider/model")
-
-    // The current adapter advertises Fable with a context decoration but accepts the stable bare
-    // canonical id too. The picker exposes that stable id and the service maps it back to the exact
-    // option advertised by this running Session before mutation.
-    const fablePrompt = await fetch(`${bridge.baseURL}/session/session-1/prompt_async`, {
-      method: "POST",
-      headers: jsonHeaders(),
-      body: JSON.stringify({ parts: [{ type: "text", text: "hello again" }], model: { providerID: provider.id, modelID: "claude-fable-5-1" } })
-    })
-    assert.equal(fablePrompt.status, 200)
-    await new Promise((resolve) => setImmediate(resolve))
-    assert.deepEqual(acp.models, ["opus[1m]", "claude-fable-5-1[1m]"])
-  } finally {
-    await bridge.close()
-  }
-})
-
-class DoubleColonModelAcp extends FlatModelAcp {
-  async request(method, params) {
-    if (method === "session/load" || method === "session/new") {
-      return {
-        sessionId: "session-1",
-        configOptions: [{
-          id: "model",
-          currentValue: "deepseek-official::deepseek-flash",
-          options: [
-            { value: "deepseek-official::deepseek-flash", name: "DeepSeek-V4.1-Flash (DeepSeek)" },
-            { value: "deepseek-official::deepseek-v4-pro", name: "DeepSeek-V4-Pro (DeepSeek)" }
-          ]
-        }]
-      }
-    }
-    return super.request(method, params)
-  }
-}
-
-test("DeepSeek Harness `::` values are grouped by provider and sent back verbatim", async () => {
-  const acp = new DoubleColonModelAcp()
-  const bridge = await startServer({ acp, backend: "deepseek" })
-  try {
-    const listed = await fetch(`${bridge.baseURL}/config/providers?sessionID=session-1`, { headers: authHeaders() })
-    const body = await listed.json()
-    assert.equal(body.providers.length, 1)
-    const provider = body.providers[0]
-    assert.equal(provider.id, "deepseek-official")
-    assert.equal(provider.name, "DeepSeek")
-    assert.deepEqual(Object.keys(provider.models).sort(), ["deepseek-flash", "deepseek-v4-pro"])
-    assert.equal(provider.models["deepseek-flash"].name, "DeepSeek-V4.1-Flash (DeepSeek)")
-    assert.equal(body.default[provider.id], "deepseek-flash")
-
-    const prompted = await fetch(`${bridge.baseURL}/session/session-1/prompt_async`, {
-      method: "POST",
-      headers: jsonHeaders(),
-      body: JSON.stringify({
-        parts: [{ type: "text", text: "hello" }],
-        model: { providerID: "deepseek-official", modelID: "deepseek-v4-pro" }
-      })
-    })
-    assert.equal(prompted.status, 200)
-    await new Promise((resolve) => setImmediate(resolve))
-    assert.deepEqual(acp.models, ["deepseek-official::deepseek-v4-pro"])
-  } finally {
-    await bridge.close()
-  }
-})
-
 test("keeps provider/model values untouched for the harnesses that use them", async () => {
   const acp = new HeldTurnOmpAcp()
   const bridge = await startServer({ acp })
@@ -2608,7 +2497,7 @@ test("lightweight Session index keeps a bridge-created Session visible and prese
   }
 
   const acp = new LazyNativeIndexAcp()
-  const bridge = await startServer({ acp, backend: "codex" })
+  const bridge = await startServer({ acp, backend: "pi" })
   const directory = encodeURIComponent(process.cwd())
   try {
     const created = await fetch(`${bridge.baseURL}/session?directory=${directory}`, {
@@ -2672,7 +2561,7 @@ test("lightweight Session index exposes one ACP page and forwards its opaque cur
   }
 
   const acp = new PagedNativeIndexAcp()
-  const bridge = await startServer({ acp, backend: "codex" })
+  const bridge = await startServer({ acp, backend: "pi" })
   try {
     const first = await fetch(`${bridge.baseURL}/experimental/session`, { headers: authHeaders() })
     assert.equal(first.status, 200)
@@ -2729,7 +2618,7 @@ test("lightweight Session index preserves non-paginated behavior across ACP back
     notify() {}
   }
 
-  for (const backend of ["omp", "pi", "claude", "codex"]) {
+  for (const backend of ["pi"]) {
     const acp = new SinglePageAcp(backend)
     const bridge = await startServer({ acp, backend })
     try {

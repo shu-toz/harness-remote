@@ -10,13 +10,13 @@ const uninstalled = { resolveLaunch: (profile) => resolveAcpLaunch(profile, { fi
 
 test("defaults to a loopback-only unauthenticated listener", () => {
   assert.deepEqual(parseConfig([], {}, uninstalled), {
-    backend: "omp",
+    backend: "pi",
     host: "127.0.0.1",
     port: 4097,
     username: "",
     password: "",
-    acpCommand: "omp",
-    acpArgs: ["acp"],
+    acpCommand: process.platform === "win32" ? "npx.cmd" : "npx",
+    acpArgs: ["--yes", "--package=@automatalabs/pi-acp@0.5.0", "pi-acp"],
     roots: [],
     corsOrigins: [],
     logRequests: false,
@@ -49,30 +49,6 @@ test("selects PI defaults for the ACP backend", () => {
   assert.deepEqual(parseConfig(["--backend", "pi"], {}).acpArgs, expectedArgs)
   assert.deepEqual(parseConfig([], { OMP_BRIDGE_BACKEND: "pi" }).acpArgs, expectedArgs)
   assert.match(parseConfig(["--backend", "pi"], {}).acpArgs[1], /@\d+\.\d+\.\d+$/, "the adapter version must stay pinned")
-})
-
-test("selects Codex defaults for the ACP backend", () => {
-  const expectedArgs = ["--yes", "--package=@agentclientprotocol/codex-acp@1.13.1", "codex-acp"]
-  const withoutInstalledAdapter = { resolveLaunch: profile => ({ command: profile.command, args: profile.args }) }
-  assert.deepEqual(parseConfig(["--backend", "codex"], {}, withoutInstalledAdapter).backend, "codex")
-  assert.equal(parseConfig(["--backend", "codex"], {}, withoutInstalledAdapter).acpCommand, process.platform === "win32" ? "npx.cmd" : "npx")
-  // The adapter embeds @openai/codex, so no separate Codex installation is required; the
-  // version is pinned for the same `notarget` reason PI and Claude document.
-  assert.deepEqual(parseConfig(["--backend", "codex"], {}, withoutInstalledAdapter).acpArgs, expectedArgs)
-  assert.deepEqual(parseConfig([], { OMP_BRIDGE_BACKEND: "codex" }, withoutInstalledAdapter).acpArgs, expectedArgs)
-  assert.match(parseConfig(["--backend", "codex"], {}, withoutInstalledAdapter).acpArgs[1], /@\d+\.\d+\.\d+$/, "the adapter version must stay pinned")
-})
-
-test("selects OpenCode 2 package fallback and MiMo native ACP defaults", () => {
-  const openCode2 = parseConfig(["--backend", "opencode2"], {}, { resolveLaunch: (profile) => ({ command: profile.command, args: profile.args }) })
-  assert.equal(openCode2.backend, "opencode2")
-  assert.equal(openCode2.acpCommand, process.platform === "win32" ? "npx.cmd" : "npx")
-  assert.deepEqual(openCode2.acpArgs, ["--yes", "--package=@opencode/cli@2.0.28", "opencode2", "acp"])
-
-  const mimo = parseConfig(["--backend", "mimo"], {}, uninstalled)
-  assert.equal(mimo.backend, "mimo")
-  assert.equal(mimo.acpCommand, "mimo")
-  assert.deepEqual(mimo.acpArgs, ["acp"])
 })
 
 test("prefers generic environment names while retaining OMP aliases", () => {
